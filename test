@@ -1,0 +1,8 @@
+  private MockedStatic<CacheUtils> cacheUtilsMock;                                                                                                                                                     
+                                                                                                                                                                                                       
+
+  cacheUtilsMock = org.mockito.Mockito.mockStatic(CacheUtils.class);                                                                                                                                   
+  cacheUtilsMock.when(CacheUtils::getClientMemberInfo).thenReturn(mock(ClientMemberInfo.class));                                                                                                       
+                                                                                                                                                                                                       
+
+  cacheUtilsMock.close();   
