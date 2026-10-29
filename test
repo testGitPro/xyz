@@ -1,0 +1,48 @@
+DataChangeBuilder.newInstance()                                                                                                                                                                            
+    .TracerEnvironnement()                                                                                                                                                                                   
+    .WithoutEntry()                                                                                                                                                                                          
+    .Process(\bundle, util -> {                                                                                                                                                                              
+                                                                                                                                                                                                             
+      var maxPerProduct = 10
+      var maxTotal      = 100
+
+      var byProduct  = new java.util.HashMap<String, java.util.LinkedHashSet<String>>()
+      var seen       = new java.util.HashSet<String>()
+      var matched    = 0
+      var errors     = 0
+      var firstError = ""
+
+      var q = Query.make(PolicyLine)
+      q.compare(PolicyLine#ParcoursActuel_Ext, Relop.Equals, typekey.Parcours_Ext.get("collaborateurs"))
+
+      for (line in q.select()) {
+        if (matched >= maxTotal) break
+        try {
+          var branch = line.Branch
+          if (branch == null) continue
+          if (branch.Status != typekey.PolicyPeriodStatus.TC_BOUND) continue
+          if (seen.contains(branch.PolicyNumber)) continue
+          seen.add(branch.PolicyNumber)
+
+          var product = branch.Policy.Product.DisplayName
+          var s = byProduct.get(product)
+          if (s == null) { s = new java.util.LinkedHashSet<String>(); byProduct.put(product, s) }
+          if (s.size() >= maxPerProduct) continue
+
+          s.add(branch.PolicyNumber + "  (effective " + branch.PeriodStart + ")")
+          matched++
+        } catch (e : Exception) {
+        errors++
+                  if (firstError == "") firstError = e.Class.Name + ":" + e.Message
+                }
+              }
+
+              util.appendLn("Collected: " + matched + " | Errors: " + errors)
+              if (firstError != "") util.appendLn("First error: " + firstError)
+              util.appendLn("=== PE (collaborateurs) | bound — by product (max " + maxPerProduct + " each) ===")
+              for (e in byProduct.entrySet()) {
+                util.appendLn("--- " + e.Key + " (" + e.Value.size() + ") ---")
+                for (c in e.Value) util.appendLn("    " + c)
+              }
+            })
+            .Start()
