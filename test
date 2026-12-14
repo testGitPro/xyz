@@ -1,48 +1,27 @@
-DataChangeBuilder.newInstance()                                                                                                                                                                            
-    .TracerEnvironnement()                                                                                                                                                                                   
-    .WithoutEntry()                                                                                                                                                                                          
-    .Process(\bundle, util -> {                                                                                                                                                                              
-                                                                                                                                                                                                             
-      var maxPerProduct = 10
-      var maxTotal      = 100
+ @Test
+    @SuppressWarnings("unchecked")
+    void saveLastBalanceChangeReplaceDeletesByFundThenWrites() {
+        Dataset<Row> data = mock(Dataset.class);
+        when(data.filter(any(Column.class))).thenReturn(data);
+        when(data.selectExpr(any(String[].class))).thenReturn(data);
+        when(data.withColumn(anyString(), any(Column.class))).thenReturn(data);
 
-      var byProduct  = new java.util.HashMap<String, java.util.LinkedHashSet<String>>()
-      var seen       = new java.util.HashSet<String>()
-      var matched    = 0
-      var errors     = 0
-      var firstError = ""
+        service.saveLastBalanceChangeReplace("9379", data);
 
-      var q = Query.make(PolicyLine)
-      q.compare(PolicyLine#ParcoursActuel_Ext, Relop.Equals, typekey.Parcours_Ext.get("collaborateurs"))
+        ArgumentCaptor<String> deleteSqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(idfCoreVersioningService).executeDelete(
+                eq("NAVANAPP.NAV_LAST_BALANCE_CHANGE"), deleteSqlCaptor.capture());
+        String deleteSql = deleteSqlCaptor.getValue();
+        assertTrue(deleteSql.startsWith("DELETE FROM NAVANAPP.NAV_LAST_BALANCE_CHANGE"));
+        assertTrue(deleteSql.contains("ACCOUNTING_DATE = TO_DATE('" + REP_DATE + "', '" + REP_DATE_FORMAT + "')"));
+        assertTrue(deleteSql.contains("MEMBER_SHORT_NAME = '" + MEMBER + "'"));
+        assertTrue(deleteSql.contains("FUND_IDENTIFIER = '9379'"));
 
-      for (line in q.select()) {
-        if (matched >= maxTotal) break
-        try {
-          var branch = line.Branch
-          if (branch == null) continue
-          if (branch.Status != typekey.PolicyPeriodStatus.TC_BOUND) continue
-          if (seen.contains(branch.PolicyNumber)) continue
-          seen.add(branch.PolicyNumber)
+        appJdbcServiceMock.verify(() -> AppJdbcService.writeJdbcDataToOracle(
+                eq(data), eq(runParams), eq(appConfig), eq(secureProps),
+                any(), any(), eq("NAVANAPP.NAV_LAST_BALANCE_CHANGE"), eq(1)));
+    }
 
-          var product = branch.Policy.Product.DisplayName
-          var s = byProduct.get(product)
-          if (s == null) { s = new java.util.LinkedHashSet<String>(); byProduct.put(product, s) }
-          if (s.size() >= maxPerProduct) continue
 
-          s.add(branch.PolicyNumber + "  (effective " + branch.PeriodStart + ")")
-          matched++
-        } catch (e : Exception) {
-        errors++
-                  if (firstError == "") firstError = e.Class.Name + ":" + e.Message
-                }
-              }
-
-              util.appendLn("Collected: " + matched + " | Errors: " + errors)
-              if (firstError != "") util.appendLn("First error: " + firstError)
-              util.appendLn("=== PE (collaborateurs) | bound — by product (max " + maxPerProduct + " each) ===")
-              for (e in byProduct.entrySet()) {
-                util.appendLn("--- " + e.Key + " (" + e.Value.size() + ") ---")
-                for (c in e.Value) util.appendLn("    " + c)
-              }
-            })
-            .Start()
+ verify(transformService).saveLastBalanceChangeReplace("9379", fund1);
+    verify(transformService).saveLastBalanceChangeReplace("1234", fund2);
